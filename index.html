@@ -156,6 +156,7 @@ label.chk input{width:auto}
         <label class="full">Foto oder Video vom Handy (optional)<input id="bgFile" type="file" accept="image/*,video/*"></label>
         <label class="chk full"><input id="bw" type="checkbox" checked> Schwarz-weiß wie in euren Stories</label>
         <label class="full">@weveishockey-Schriftzug<select id="hPos"><option value="br">unten rechts</option><option value="bl">unten links</option><option value="tr">oben rechts</option><option value="off">aus</option></select></label>
+        <label class="full">Infos einblenden<select id="delay"><option value="0">sofort</option><option value="2">nach 2 Sekunden (zuerst nur Video)</option><option value="3">nach 3 Sekunden (zuerst nur Video)</option><option value="5">nach 5 Sekunden (zuerst nur Video)</option></select></label>
         <label class="vidOnly" hidden>Video ab Sekunde<input id="vStart" type="number" min="0" step="0.5" value="0" inputmode="decimal"></label>
         <label class="vidOnly" hidden>Länge des Clips<select id="lenMode"><option value="tpl">wie die Vorlage</option><option value="video">ganzes Video (bis 15 s)</option></select></label>
         <label class="full">Ton<select id="sound">
@@ -251,13 +252,14 @@ const W = 1080, H = 1920, YELLOW = '#ffd100'; let Y = YELLOW; // Y = Akzentfarbe
 const HEAD = '"Archivo","Arial Black",Impact,sans-serif';
 const COND = '"Oswald","Arial Narrow",Impact,sans-serif';
 let kind = 'goal';
+let DL = 0, BT = 0; // DL: Infos später einblenden (Sekunden), BT: Zeit im Clip
 const img = { hLogo:null, aLogo:null, bgPhoto:null };
 const snd = { goal:null, pen:null, other:null };
 let goals = []; // Tore dieses Spiels: {side, no, name}
 const DUR = { goal:7, pen:6.5, score:6.5, lineup:9, text:6 };
 const vid = $('bgVid'); let vidOn = false;
 function clipDur(){
-  const base = DUR[kind];
+  const base = DUR[kind] + DL; // DL = Sekunden nur Video, bevor die Infos kommen
   if (vidOn && $('lenMode').value === 'video' && vid.duration) return clamp(vid.duration - (+$('vStart').value || 0), base, 15);
   return base;
 }
@@ -529,10 +531,14 @@ function cross(cx, cy, s, p = 1){ // gelbes X, Striche werden nacheinander gezog
   if (p2 > 0) { ctx.beginPath(); ctx.moveTo(cx + s/2, cy - s/2); ctx.lineTo(cx + s/2 - s * p2, cy - s/2 + s * p2); ctx.stroke(); }
   ctx.restore();
 }
-function panel(x, y, w, h, a = .62){ ctx.fillStyle = `rgba(22,22,22,${a})`; ctx.fillRect(x, y, w, h); }
+// Keine dunklen Kästen mehr: nur die Schrift liegt auf dem Video (Wunsch Social-Media-Team 29.11.)
+function panel(x, y, w, h, a){}
+// weicher dunkler Schatten hinter Schrift und Logos, damit sie ohne Kasten lesbar bleiben
+function glow(k = 1){ ctx.shadowColor = `rgba(0,0,0,${Math.min(1, .85 * k)})`; ctx.shadowBlur = 20 * k; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 3 * k; }
 
 /* Hintergrund: Schwarz-Weiß-Foto mit leichtem Zoom, sonst dunkles Eis */
-function background(t, dur){
+function background(){ // läuft immer in Echtzeit, auch wenn die Infos später kommen
+  const t = BT, dur = clipDur();
   ctx.fillStyle = '#1b1b1b'; ctx.fillRect(0, 0, W, H);
   const z = vidOn ? 1 : 1.04 + .06 * (t / dur);
   const src = vidOn ? vid : img.bgPhoto;
@@ -541,7 +547,7 @@ function background(t, dur){
     const r = Math.max(W / sw, H / sh) * z, w = sw * r, h = sh * r;
     ctx.drawImage(src, (W - w) / 2, (H - h) / 2, w, h);
     if ($('bw').checked) { ctx.save(); ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, W, H); ctx.restore(); }
-    ctx.fillStyle = 'rgba(0,0,0,.42)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = `rgba(0,0,0,${.42 * (DL ? prog(t, DL - .5, DL + .3) : 1)})`; ctx.fillRect(0, 0, W, H); // bei „Infos später“ zuerst hell
   } else {
     const g = ctx.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, '#3a3a3a'); g.addColorStop(.45, '#232323'); g.addColorStop(1, '#0c0c0c');
@@ -556,7 +562,7 @@ function matchup(d, t){
   const a = eOut(prog(t, .15, .6));
   ctx.save(); ctx.globalAlpha = a; ctx.translate((1 - a) * -80, 0);
   panel(64, 180, 380, 190, .78);
-  drawLogo(d.home, 150, 275, 130); cross(254, 275, 92, prog(t, .4, .9)); drawLogo(d.away, 358, 275, 130);
+  glow(); drawLogo(d.home, 150, 275, 130); cross(254, 275, 92, prog(t, .4, .9)); drawLogo(d.away, 358, 275, 130);
   ctx.restore();
 }
 function headline(text, t, y = 640, size = 210){
@@ -566,14 +572,14 @@ function headline(text, t, y = 640, size = 210){
   ctx.translate(W/2 + shake, y); ctx.scale(s, s);
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   fit(text, 930, size, HEAD, 900, true, -4);
-  ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 8;
+  ctx.shadowColor = 'rgba(0,0,0,.75)'; ctx.shadowBlur = 34; ctx.shadowOffsetY = 8;
   ctx.fillStyle = Y; ctx.fillText(text, 0, 0);
   ctx.restore();
 }
 function scoreLine(d, cy, t, start, bump){
   let hs = d.home.score, as = d.away.score, pop = 0;
   if (bump) { if (t < bump.at) { if (bump.side === 'home') hs = Math.max(0, hs - 1); else as = Math.max(0, as - 1); } pop = t >= bump.at ? 1 - prog(t, bump.at, bump.at + .6) : 0; }
-  ctx.save(); ctx.globalAlpha = prog(t, start, start + .4); ctx.fillStyle = Y; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.save(); ctx.globalAlpha = prog(t, start, start + .4); ctx.fillStyle = Y; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; glow();
   setFont(200, HEAD, 700, false);
   [[hs, 285, 'home'], [as, 795, 'away']].forEach(([n, x, s]) => {
     ctx.save(); ctx.translate(x, cy); const k = bump && s === bump.side ? 1 + pop * .45 : 1; ctx.scale(k, k);
@@ -586,10 +592,10 @@ const HPOS = { br:[W - 70, 1660, 'right'], bl:[70, 1660, 'left'], tr:[W - 70, 25
 function handle(t){ // @weveishockey wie in euren Fotos, Platz wählbar
   const hp = HPOS[$('hPos').value]; if (!hp) return;
   ctx.save(); ctx.globalAlpha = prog(t, .6, 1) * .9; setFont(40, COND, 600, false, 1);
-  ctx.fillStyle = YELLOW; ctx.textAlign = hp[2]; ctx.textBaseline = 'alphabetic'; ctx.fillText('@weveishockey', hp[0], hp[1]); ctx.restore();
+  glow(1.2); ctx.fillStyle = YELLOW; ctx.textAlign = hp[2]; ctx.textBaseline = 'alphabetic'; ctx.fillText('@weveishockey', hp[0], hp[1]); ctx.restore();
 }
 function flash(t){ const a = 1 - prog(t, 0, .3); if (a > 0) { ctx.save(); ctx.globalAlpha = a * .8; ctx.fillStyle = Y; ctx.fillRect(0, 0, W, H); ctx.restore(); } }
-function fadeOut(t, dur){ const a = prog(t, dur - .35, dur); if (a > 0) { ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.restore(); } }
+function fadeOut(){ const dur = clipDur(), a = prog(BT, dur - .35, dur); if (a > 0) { ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.restore(); } }
 
 /* ---------- Vorlagen ---------- */
 /* Vereinsfarbe aus dem Logo (wie in Rinkside): kräftigste, häufigste Farbe; Schwarz, Weiß, Grau zählen nicht */
@@ -653,7 +659,7 @@ function drawGoalInner(t){
   const a = eOut(prog(t, .7, 1.2));
   ctx.save(); ctx.translate((1 - a) * (d.side === 'away' ? W : -W), 0);
   panel(110, 780, 860, 720);
-  drawLogo(team, W/2, 900, 170);
+  glow(); drawLogo(team, W/2, 900, 170);
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = Y;
   const who = (d.no ? '#' + d.no + '  ' : '') + (d.pname || team.name).toUpperCase();
   fit(who, 780, 120, COND, 700, false, 4); ctx.fillText(who, W/2, 1110);
@@ -665,7 +671,7 @@ function drawGoalInner(t){
   }
   scoreLine(d, 1385, t, 1.9, OPP ? null : { side:d.side, at:2.6 });
   ctx.restore();
-  ctx.save(); ctx.globalAlpha = prog(t, 2.2, 2.6); setFont(38, COND, 600, false, 5); ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+  ctx.save(); ctx.globalAlpha = prog(t, 2.2, 2.6); setFont(40, COND, 700, false, 5); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; glow(1.3);
   ctx.fillText([d.period === 'ENDSTAND' ? '' : d.period, d.clock].filter(Boolean).join('  ·  '), W/2, 1570); ctx.restore();
   handle(t); if (!OPP) flash(t); fadeOut(t, dur);
 }
@@ -695,8 +701,7 @@ function drawPenInner(t){
   ctx.restore();
   const a = eOut(prog(t, 1.5, 2));
   ctx.save(); ctx.globalAlpha = a; ctx.translate(0, (1 - a) * 60);
-  panel(110, 1260, 860, 260);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = Y;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = Y; glow();
   const who = (d.no ? '#' + d.no + '  ' : '') + (d.pname || team.name).toUpperCase();
   fit(who, 780, 110, COND, 700, false, 4); ctx.fillText(who, W/2, 1390);
   ctx.fillStyle = '#fff'; const s = [d.pen, d.reason].filter(Boolean).join('  ·  ').toUpperCase();
@@ -715,7 +720,7 @@ function drawScore(t){
   const dd = { home:{ ...d.home, score:Math.round(d.home.score * c) }, away:{ ...d.away, score:Math.round(d.away.score * c) } };
   scoreLine(dd, 960, t, 1, null);
   [['home', 285, 1.2], ['away', 795, 1.45]].forEach(([s, x, st]) => {
-    const p = eBack(prog(t, st, st + .5)); ctx.save(); ctx.translate(x, 1220); ctx.scale(p, p); drawLogo(d[s], 0, 0, 220); ctx.restore();
+    const p = eBack(prog(t, st, st + .5)); ctx.save(); glow(); ctx.translate(x, 1220); ctx.scale(p, p); drawLogo(d[s], 0, 0, 220); ctx.restore();
   });
   cross(W/2, 1220, 130, prog(t, 1.6, 2.1));
   if (d.scorers) {
@@ -724,8 +729,7 @@ function drawScore(t){
     drawLogo(team, 110, 1680, 100);
     const s = d.scorers.toUpperCase(); fit(s, 780, 46, HEAD, 700, false, 0);
     const w = Math.min(840, ctx.measureText(s).width + 70);
-    ctx.fillStyle = 'rgba(30,30,30,.85)'; ctx.beginPath(); ctx.roundRect(175, 1641, w, 78, 39); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(s, 210, 1681);
+    ctx.fillStyle = '#fff'; glow(1.3); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(s, 210, 1681);
     ctx.restore();
   }
   fadeOut(t, dur);
@@ -740,8 +744,7 @@ function drawLineup(t){
     const n = Math.max(r.left.length, r.right.length, 1), lh = 56, h = n * lh + 34;
     const st = .9 + i * .35, a = eOut(prog(t, st, st + .45));
     ctx.save(); ctx.globalAlpha = a; ctx.translate((1 - a) * W, 0);
-    panel(150, y, 930, h, .7);
-    ctx.fillStyle = Y; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center';
+    ctx.fillStyle = Y; glow(); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center';
     const label = r.gk ? 'GK' : String(++lineNo);
     fit(label, 120, Math.min(220, h + 40), HEAD, 900, true, -4); ctx.fillText(label, 100, y + h - 10);
     ctx.textAlign = 'left';
@@ -770,7 +773,7 @@ function drawText(t){
   if (d.tSub) {
     const a = eOut(prog(t, .7, 1.2));
     ctx.save(); ctx.globalAlpha = a; ctx.translate(0, (1 - a) * 40);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff'; glow(1.3);
     const s = d.tSub.toUpperCase(); fit(s, 900, 64, COND, 700, false, 6); ctx.fillText(s, W/2, two ? 1070 : 970);
     ctx.restore();
   }
@@ -784,6 +787,8 @@ try { const j = JSON.parse(lsGet('rinkside-social-textpos') || 'null'); if (j &&
 const saveTX = () => lsSet('rinkside-social-textpos', JSON.stringify(TX));
 $('tReset').onclick = () => { TX = { ...TX_DEF }; saveTX(); say('Text wieder in der Mitte.'); };
 $('hPos').value = lsGet('rinkside-social-handlepos') || 'br';
+$('delay').value = lsGet('rinkside-social-delay') || '0'; DL = +$('delay').value || 0;
+$('delay').onchange = () => { DL = +$('delay').value || 0; lsSet('rinkside-social-delay', $('delay').value); t0 = performance.now(); };
 $('hPos').onchange = () => lsSet('rinkside-social-handlepos', $('hPos').value);
 {
   const pts = new Map(); let g = null;
@@ -826,11 +831,11 @@ let t0 = performance.now(), recStart = null, lastT = 0, editHold = 0; // editHol
 function frame(now){
   const dur = clipDur();
   const editing = recStart == null && kind === 'text' && now < editHold;
-  if (editing) t0 = now - 2000; // Text voll sichtbar stehen lassen, danach weiter in Schleife
+  if (editing) t0 = now - 2000 - DL * 1000; // Text voll sichtbar stehen lassen, danach weiter in Schleife
   const t = recStart != null ? Math.min((now - recStart) / 1000, dur) : ((now - t0) / 1000) % (dur + .6);
   if (recStart == null && vidOn && t < lastT) { try { vid.currentTime = +$('vStart').value || 0; vid.play().catch(() => {}); } catch (e) {} }
   lastT = t;
-  try { DRAW[kind](Math.min(t, dur)); } catch (e) { console.error(e); }
+  try { BT = Math.min(t, dur); if (BT < DL) { background(); handle(BT - DL + 1); fadeOut(); } else DRAW[kind](BT - DL); } catch (e) { console.error(e); }
   if (recStart != null) $('prog').style.width = (t / dur * 100) + '%';
   requestAnimationFrame(frame);
 }
