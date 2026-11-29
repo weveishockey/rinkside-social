@@ -78,6 +78,15 @@ summary{cursor:pointer;font-weight:700}
 .goalbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .goalbtns .btn{font-size:18px;padding:16px 8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .linkbtn{background:none;border:0;color:var(--muted);text-decoration:underline;font:500 13px var(--f-ui);cursor:pointer;padding:4px}
+.news{border:0;border-radius:16px;padding:0;max-width:min(440px,calc(100vw - 32px));background:var(--panel);color:var(--fg);box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.news::backdrop{background:rgba(0,0,0,.6)}
+.news .nh{background:var(--accent);color:var(--accent-fg);padding:16px 20px}
+.news .nh h2{margin:0;font:900 italic 26px var(--f-disp);line-height:1.05}
+.news .nh p{margin:4px 0 0;font-size:13px;font-weight:600}
+.news .nb{padding:14px 20px 4px;max-height:60vh;overflow:auto}
+.news h3{margin:10px 0 6px;font:700 12px var(--f-ui);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.news ul{margin:0 0 8px;padding-left:20px}.news li{margin:0 0 8px}
+.news .nf{padding:12px 20px 18px;display:flex}.news .nf .btn{flex:1}
 .flash{animation:fl 1.2s ease-out}@keyframes fl{0%{box-shadow:0 0 0 4px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
 .kind-goal .k-goal,.kind-pen .k-pen,.kind-score .k-score,.kind-lineup .k-lineup,.kind-text .k-text{display:grid}
 label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--fg);font-size:14px}
@@ -242,7 +251,8 @@ label.chk input{width:auto}
       </details>
     </form>
   </div>
-  <footer class="credit">Rinkside Social · © 2026 Alfred „Big Al“ Hengstberger für den Wiener Eislauf-Verein · <a href="anleitung.html#ueber" class="creditlink">Über die App</a></footer>
+  <dialog class="news" id="news" aria-labelledby="newsT"><div class="nh"><h2 id="newsT">Neu in Rinkside Social</h2><p>Das hat sich seit eurem letzten Besuch geändert</p></div><div class="nb" id="newsBody"></div><div class="nf"><button type="button" class="btn" id="newsOk">Alles klar</button></div></dialog>
+  <footer class="credit">Rinkside Social · © 2026 Alfred „Big Al“ Hengstberger für den Wiener Eislauf-Verein · <a href="anleitung.html#ueber" class="creditlink">Über die App</a> · <button type="button" class="linkbtn" id="newsOpen" style="font-size:inherit;padding:0">Was ist neu?</button></footer>
 </div>
 
 <script>
@@ -976,6 +986,26 @@ $('save').onclick = async () => {
   try { await downloads.save({ filename, data:lastBlob }); $('status').textContent = 'Gespeichert: ' + filename; }
   catch (e) { $('status').textContent = e && e.code === 'declined' ? 'Speichern abgebrochen.' : 'Speichern ging nicht (' + (e && e.code || 'Fehler') + ').'; }
 };
+/* ---------- „Was ist neu“: erscheint einmal nach jeder Neuerung ----------
+   Neue Einträge OBEN anfügen, id = Datum (JJJJ-MM-TT, bei mehreren am Tag -2 usw. anhängen). */
+const NEWS = [
+  { id:'2026-11-29', date:'29.11.2026', items:[
+    '<b>Euer Video ist besser zu sehen:</b> Die dunklen Kästen hinter Namen, Spielstand und Lineup sind weg. Schrift und Logos liegen jetzt direkt auf dem Bild.',
+    '<b>Neu: „Infos einblenden“</b> unter „Hintergrund und Ton“. Bei „nach 2, 3 oder 5 Sekunden“ läuft zuerst nur euer Video, dann kommen „TOR!“, Name und Spielstand. So sieht man den Spieler zuerst richtig.'
+  ]}
+];
+function showNews(all){
+  let seen = lsGet('rinkside-social-news-seen') || '';
+  const list = all ? NEWS : NEWS.filter(n => n.id > seen);
+  if (!list.length || typeof $('news').showModal !== 'function') return;
+  $('newsBody').innerHTML = list.map(n => `<h3>${n.date}</h3><ul>${n.items.map(i => `<li>${i}</li>`).join('')}</ul>`).join('');
+  $('news').querySelector('.nh p').textContent = all ? 'Alle Neuerungen' : 'Das hat sich seit eurem letzten Besuch geändert';
+  try { $('news').showModal(); } catch (e) {}
+}
+$('newsOk').onclick = () => { lsSet('rinkside-social-news-seen', NEWS[0].id); $('news').close(); };
+$('news').addEventListener('close', () => lsSet('rinkside-social-news-seen', NEWS[0].id));
+$('newsOpen').onclick = () => showNews(true);
+setTimeout(() => showNews(false), 600);
 </script>
 
 <script>
