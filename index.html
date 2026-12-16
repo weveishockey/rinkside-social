@@ -175,9 +175,10 @@ label.chk input{width:auto}
       </fieldset>
 
       <fieldset>
-        <legend>Weihnachtslook</legend>
+        <legend>Festtagslook</legend>
+        <label class="full">Anlass<select id="xTheme"><option value="xmas">Weihnachten</option><option value="ny">Silvester und Neujahr</option></select></label>
         <label class="chk full"><input id="xSnow" type="checkbox" checked> Schneefall</label>
-        <label class="full">Weihnachtsrahmen<select id="xFrame"><option value="off">kein Rahmen</option><option value="lights" selected>Lichterkette oben</option><option value="fir">Tannenzweige in den Ecken</option><option value="both">Lichterkette und Tannenzweige</option></select></label>
+        <label class="full"><span id="xFrameL">Weihnachtsrahmen</span><select id="xFrame"><option value="off">kein Rahmen</option><option value="lights" selected>Lichterkette oben</option><option value="fir">Tannenzweige in den Ecken</option><option value="both">Lichterkette und Tannenzweige</option></select></label>
         <label class="full">Gruß beim Endstand<select id="xGreet"><option value="">kein Gruß</option><option selected>FROHE WEIHNACHTEN!</option><option>DANKE FÜR EURE UNTERSTÜTZUNG 2026</option><option>GUTEN RUTSCH INS 2027!</option></select></label>
         <div class="full" style="grid-column:1/-1;display:flex;flex-direction:column;gap:6px"><span class="small">Fertige Textvorlagen (öffnen „Freier Text“, danach noch änderbar):</span>
           <div class="xtpl" id="xTpl"></div></div>
@@ -582,12 +583,14 @@ function background(){ // läuft immer in Echtzeit, auch wenn die Infos später 
     ctx.drawImage(src, (W - w) / 2, (H - h) / 2, w, h);
     if ($('bw').checked) { ctx.save(); ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, W, H); ctx.restore(); }
     ctx.fillStyle = `rgba(0,0,0,${.42 * (DL ? prog(t, DL - .5, DL + .3) : 1)})`; ctx.fillRect(0, 0, W, H); // bei „Infos später“ zuerst hell
+    try { xmasBg(); } catch (e) {}
   } else {
     const g = ctx.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, '#3a3a3a'); g.addColorStop(.45, '#232323'); g.addColorStop(1, '#0c0c0c');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     const lg = logoBg();
     if (lg) { const z = 1.02 + .05 * (t / dur), s = 1120 * z; ctx.save(); ctx.globalAlpha = .55 * (DL ? .6 + .4 * prog(t, DL - .5, DL + .3) : 1); ctx.drawImage(lg, (W - s) / 2, 1120 - s / 2, s, s); ctx.restore(); }
+    try { xmasBg(); } catch (e) {}
   }
 }
 /* Matchup-Box oben links wie in euren Stories */
@@ -859,6 +862,20 @@ $('hPos').onchange = () => lsSet('rinkside-social-handlepos', $('hPos').value);
 }
 
 /* ---------- Weihnachtslook: Schnee, Lichterkette, Tannenzweige, Gruß ---------- */
+const XTPL_NY = [
+  ['PROSIT 2027!', 'Danke für eure Unterstützung 2026'],
+  ['FROHES NEUES JAHR!', 'Wir sehen uns 2027 am Eis'],
+  ['HALLO 2027', 'Neues Jahr, gleiche Leidenschaft'],
+  ['DANKE 2026', 'Für eure Unterstützung – wir sehen uns 2027'],
+  ['HAPPY NEW YEAR', 'from the WEV family']
+];
+const XOPT = {
+  xmas:{ frameL:'Weihnachtsrahmen', frame:[['off', 'kein Rahmen'], ['lights', 'Lichterkette oben'], ['fir', 'Tannenzweige in den Ecken'], ['both', 'Lichterkette und Tannenzweige']],
+    greet:['FROHE WEIHNACHTEN!', 'DANKE FÜR EURE UNTERSTÜTZUNG 2026', 'GUTEN RUTSCH INS 2027!'] },
+  ny:{ frameL:'Neujahrs-Effekt', frame:[['off', 'kein Effekt'], ['fw', 'Feuerwerk hinter der Schrift'], ['confetti', 'Goldkonfetti'], ['fwconf', 'Feuerwerk und Goldkonfetti']],
+    greet:['PROSIT 2027!', 'FROHES NEUES JAHR!', 'DANKE FÜR EURE UNTERSTÜTZUNG 2026'] }
+};
+let XT = XTPL_NY; // aktuelle Textvorlagen
 const XTPL = [
   ['FROHE WEIHNACHTEN!', 'Danke für eure Unterstützung 2026'],
   ['DANKE 2026', 'Für eure Unterstützung – wir sehen uns 2027'],
@@ -866,14 +883,26 @@ const XTPL = [
   ['GUTEN RUTSCH!', 'Wir sehen uns 2027 am Eis'],
   ['MERRY CHRISTMAS', 'from the WEV family']
 ];
-$('xTpl').innerHTML = XTPL.map((x, i) => `<button type="button" data-i="${i}">${x[0]}</button>`).join('');
-$('xTpl').querySelectorAll('button').forEach(b => b.onclick = () => {
-  const [h, sub] = XTPL[+b.dataset.i]; $('tHead').value = h; $('tSub').value = sub;
+function xFill(frame, greet){
+  const o = XOPT[$('xTheme').value] || XOPT.xmas; XT = $('xTheme').value === 'ny' ? XTPL_NY : XTPL;
+  $('xFrameL').textContent = o.frameL;
+  $('xFrame').innerHTML = o.frame.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  $('xGreet').innerHTML = '<option value="">kein Gruß</option>' + o.greet.map(g => `<option>${g}</option>`).join('');
+  $('xFrame').value = o.frame.some(f => f[0] === frame) ? frame : o.frame[1][0];
+  $('xGreet').value = o.greet.includes(greet) || greet === '' ? greet : o.greet[0];
+  $('xTpl').innerHTML = XT.map((x, i) => `<button type="button" data-i="${i}">${x[0]}</button>`).join('');
+  $('xTpl').querySelectorAll('button').forEach(b => b.onclick = () => xUse(+b.dataset.i));
+}
+function xUse(i){
+  const [h, sub] = XT[i]; $('tHead').value = h; $('tSub').value = sub;
   TX = { ...TX_DEF }; saveTX(); $('kText').click(); $('cv').scrollIntoView({ behavior:'smooth', block:'nearest' });
-});
-try { const j = JSON.parse(lsGet('rinkside-social-xmas') || 'null'); if (j) { $('xSnow').checked = !!j.snow; $('xFrame').value = j.frame || 'off'; $('xGreet').value = j.greet || ''; } } catch (e) {}
-['xSnow', 'xFrame', 'xGreet'].forEach(id => $(id).addEventListener('change', () =>
-  lsSet('rinkside-social-xmas', JSON.stringify({ snow:$('xSnow').checked, frame:$('xFrame').value, greet:$('xGreet').value }))));
+}
+const xSave = () => lsSet('rinkside-social-xmas', JSON.stringify({ theme:$('xTheme').value, snow:$('xSnow').checked, frame:$('xFrame').value, greet:$('xGreet').value }));
+{ let j = null; try { j = JSON.parse(lsGet('rinkside-social-xmas') || 'null'); } catch (e) {}
+  $('xTheme').value = j && j.theme === 'ny' ? 'ny' : 'xmas'; if (j) $('xSnow').checked = !!j.snow;
+  xFill(j ? j.frame || 'off' : 'lights', j ? j.greet || '' : 'FROHE WEIHNACHTEN!'); }
+$('xTheme').addEventListener('change', () => { const ny = $('xTheme').value === 'ny'; xFill(ny ? 'fwconf' : 'lights', ny ? 'PROSIT 2027!' : 'FROHE WEIHNACHTEN!'); xSave(); });
+['xSnow', 'xFrame', 'xGreet'].forEach(id => $(id).addEventListener('change', xSave));
 const rnd = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 const FLAKES = Array.from({ length:150 }, (_, i) => { const sz = 2 + Math.pow(rnd(i, 4), 2.2) * 6.5;
   return { x:rnd(i, 1) * W, y:rnd(i, 2) * (H + 80), v:45 + sz * 13, s:sz, w:rnd(i, 5) * 6.3, a:.35 + rnd(i, 6) * .5 }; });
@@ -952,8 +981,46 @@ function fir(t){
   bauble(W - 250, 120, 30, BT, 0); bauble(W - 110, 230, 24, BT, 2);
   bauble(200, H - 150, 26, BT, 4);
 }
+const FW_COL = ['255,209,0', '255,246,214', '255,226,120'];
+function fireworks(){ // läuft hinter Schrift und Logos, nur im oberen Bereich und an den Seiten
+  const T = BT, per = .7;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+  for (let k = Math.max(0, Math.floor(T / per) - 4); k <= Math.floor(T / per); k++) {
+    const t0b = k * per + rnd(k, 1) * .3, age = T - t0b; if (age < 0 || age > 2.6) continue;
+    const side = k % 3, x = side === 1 ? 300 + rnd(k, 2) * 480 : side === 0 ? 130 + rnd(k, 2) * 260 : 690 + rnd(k, 2) * 260;
+    const y = side === 1 ? 300 + rnd(k, 3) * 160 : 380 + rnd(k, 3) * 900, col = FW_COL[k % 3], R = 230 + rnd(k, 4) * 140, rise = .55;
+    if (age < rise) { // Rakete steigt
+      const p = eOut(age / rise), ry = y + (1 - p) * 520;
+      ctx.strokeStyle = `rgba(${col},.8)`; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, ry); ctx.lineTo(x, ry + 70); ctx.stroke();
+      continue;
+    }
+    const a = age - rise, p = eOut(Math.min(1, a / 1.1)), fade = 1 - prog(a, .7, 2.1), n = 60;
+    if (a < .15) { const g = ctx.createRadialGradient(x, y, 0, x, y, 180); g.addColorStop(0, `rgba(${col},${.8 * (1 - a / .15)})`); g.addColorStop(1, `rgba(${col},0)`); ctx.fillStyle = g; ctx.fillRect(x - 180, y - 180, 360, 360); }
+    for (let i = 0; i < n; i++) {
+      const an = i / n * Math.PI * 2 + rnd(k, 5), rr = R * p * (.8 + .2 * rnd(k * 7 + i, 6)), drop = a * a * 55;
+      const px = x + Math.cos(an) * rr, py = y + Math.sin(an) * rr + drop, tx = x + Math.cos(an) * rr * .78, ty = y + Math.sin(an) * rr * .78 + drop * .9;
+      const tw = .6 + .4 * Math.sin(a * 30 + i);
+      ctx.strokeStyle = `rgba(${col},${.9 * fade * tw})`; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(px, py); ctx.stroke();
+      ctx.fillStyle = `rgba(255,255,255,${.85 * fade * tw})`; ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+const CONF = Array.from({ length:110 }, (_, i) => ({ x:rnd(i, 11) * W, y:rnd(i, 12) * (H + 100), v:120 + rnd(i, 13) * 160, w:10 + rnd(i, 14) * 12, h:5 + rnd(i, 15) * 6,
+  r:rnd(i, 16) * 6.3, sp:(rnd(i, 17) - .5) * 7, c:['#ffd100', '#ffe680', '#ffffff', '#c9a227'][i % 4] }));
+function confetti(t){
+  ctx.save();
+  CONF.forEach(f => {
+    const y = (f.y + t * f.v) % (H + 100) - 50, x = f.x + Math.sin(t * 1.3 + f.r) * 40;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(f.r + t * f.sp); ctx.scale(1, Math.abs(Math.cos(t * 4 + f.r)) * .8 + .2);
+    ctx.globalAlpha = .9; ctx.fillStyle = f.c; ctx.fillRect(-f.w / 2, -f.h / 2, f.w, f.h); ctx.restore();
+  });
+  ctx.restore();
+}
+function xmasBg(){ const fr = $('xFrame').value; if ($('xTheme').value === 'ny' && (fr === 'fw' || fr === 'fwconf')) fireworks(); }
 function xmas(){
   const fr = $('xFrame').value;
+  if (fr === 'confetti' || fr === 'fwconf') confetti(BT);
   if ($('xSnow').checked) snow(BT);
   if (fr === 'fir' || fr === 'both') fir(BT);
   if (fr === 'lights' || fr === 'both') lights(BT);
@@ -1120,6 +1187,9 @@ $('save').onclick = async () => {
 /* ---------- „Was ist neu“: erscheint einmal nach jeder Neuerung ----------
    Neue Einträge OBEN anfügen, id = Datum (JJJJ-MM-TT, bei mehreren am Tag -2 usw. anhängen). */
 const NEWS = [
+  { id:'2026-12-16-2', date:'16.12.2026', items:[
+    '<b>Jetzt auch für Silvester und Neujahr:</b> Im „Festtagslook“ bei „Anlass“ auf „Silvester und Neujahr“ stellen. Dann gibt es Feuerwerk hinter der Schrift, Goldkonfetti, einen Gruß beim Endstand wie „Prosit 2027!“ und passende Textvorlagen.'
+  ]},
   { id:'2026-12-16', date:'16.12.2026', items:[
     '<b>Weihnachtslook für die letzten Heimspiele:</b> Unter „Weihnachtslook“ gibt es Schneefall, eine Lichterkette oder Tannenzweige als Rahmen und einen Gruß beim Endstand. Dazu fertige Textvorlagen wie „Frohe Weihnachten!“ für „Freier Text“. Alles einzeln abschaltbar.',
     '<b>Neuer Standardhintergrund:</b> Ohne eigenes Foto oder Video liegt jetzt groß das WEV-Logo in Schwarz-Weiß hinter den Infos.'
