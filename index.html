@@ -396,11 +396,31 @@ function silenceEnd(buf){ // Stille am Anfang überspringen, wie bei der Sirene 
 }
 /* ---------- Kader (aus Rinkside, auf dem Gerät änderbar) ---------- */
 const SEED = {
-  t0: {"3":"Theodor Fichtinger","5":"Stephan Rossmann","6":"Cedric Ehrenreich","10":"Lucas Burzin","11":"Lukas Pohl","15":"Jan Billa","17":"Fabian Trinko","19":"Lukas Kaider","20":"Patrick Bolterle","21":"Xaver Emslander","23":"Richard Gruber","26":"Oscar Marchhart","27":"Denis Simek","31":"Alvaro Simi","33":"Nils Granitz","38":"Rupert Fichtinger","52":"Stefan Nador C","58":"Rene Pospisil","61":"Daniel Aschauer","63":"Sebastian List","67":"Maximilian Kafka","68":"Lukas Necesany","69":"David Vogt","73":"Moritz Merkader","77":"Sergei Kolesov","79":"Valentin Garber","88":"Marko Ilic","89":"Andre Paule","97":"David Hanser","98":"Lukas Cseh"},
+  t0: {"3":"Theodor Fichtinger","5":"Stephan Rossmann","6":"Cedric Ehrenreich","10":"Lucas Burzin","11":"Lukas Pohl","15":"Jan Billa","17":"Fabian Trinko","19":"Lukas Kaider","20":"Patrick Bolterle","21":"Xaver Emslander","23":"Richard Gruber","26":"Oscar Marchhart","27":"Denis Simek","31":"Alvaro Simi","33":"Nils Granitz","38":"Rupert Fichtinger","40":"Sebastian List","52":"Stefan Nador C","58":"Rene Pospisil","61":"Daniel Aschauer","67":"Maximilian Kafka","68":"Lukas Necesany","69":"David Vogt","73":"Moritz Merkader","77":"Sergei Kolesov","79":"Valentin Garber","88":"Marko Ilic","89":"Andre Paule","97":"David Hanser","98":"Lukas Cseh"},
   r0: {"4":"Patrick Stempfle","6":"Cedric Ehrenreich","7":"Rijad Vulovic","8":"Matthias Hron","10":"Lucas Burzin","12":"Marco Bayer","13":"Christophe Vermeersch","14":"Konstantin Unterweger","15":"Jan Billa","18":"Raphael Poisinger","20":"Felix Zandonella","21":"Xaver Emslander","22":"Balthasar Huber","23":"Mario Kubeczka","24":"Felix Gamsjäger","28":"Jakob Reumiller","29":"Moritz Gamperl","31":"Alvaro Simi","39":"Matthias Höbinger","44":"Hannes Kotinsky","67":"Maximilian Kafka","69":"David Vogt","76":"Jakob-Valentin Toff","77":"Sergei Kolesov","79":"Valentin Garber","82":"Vincent Emslander","87":"Herbert Petz","88":"Marko Ilic","89":"Andre Paule","92":"Paul Müller","95":"Samson Pieller","96":"Maximilian Gamperl"}
 };
 const LINEUP_SEED = { t0: { L1F1:'11', L1F2:'3', L1F3:'20', L1D1:'26', L1D2:'15', L2F1:'33', L2F2:'52', L2F3:'19', L2D1:'5', L2D2:'97',
-  L3F1:'77', L3F2:'89', L3F3:'38', L3D1:'23', L3D2:'68', L4F1:'98', L4F2:'10', L4F3:'63', L4F4:'61', L4D1:'58', GK1:'73', GK2:'17' } };
+  L3F1:'77', L3F2:'89', L3F3:'38', L3D1:'23', L3D2:'68', L4F1:'98', L4F2:'10', L4F3:'40', L4F4:'61', L4D1:'58', GK1:'73', GK2:'17' } };
+/* Einmalig (18.12.2026): Sebastian List hat jetzt #40 statt #63 – auch in auf dem Gerät gespeicherten Kadern und Lineups */
+(function(){
+  if (lsGet('rinkside-social-mig-list40')) return;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i); if (!k || k.indexOf('rinkside-social-kader:') !== 0) continue;
+      const t = localStorage.getItem(k) || '';
+      if (!/^\s*#?63\s+Sebastian\s+List\b/im.test(t) || /^\s*#?40\s/m.test(t)) continue;
+      lsSet(k, t.replace(/^(\s*#?)63(\s+Sebastian\s+List\b)/im, '$140$2'));
+      const lk = 'rinkside-social-lineup:' + k.slice('rinkside-social-kader:'.length), j = lsGet(lk);
+      if (j) { const o = JSON.parse(j); Object.keys(o).forEach(x => { if (o[x] === '63') o[x] = '40'; }); lsSet(lk, JSON.stringify(o)); }
+    }
+    ['t0', 'n:wev'].forEach(key => { // Lineup gespeichert, Kader aber nie geändert (kommt aus der Startliste)
+      if (lsGet('rinkside-social-kader:' + key) != null) return;
+      const lk = 'rinkside-social-lineup:' + key, j = lsGet(lk); if (!j) return;
+      const o = JSON.parse(j); Object.keys(o).forEach(x => { if (o[x] === '63') o[x] = '40'; }); lsSet(lk, JSON.stringify(o));
+    });
+  } catch (e) {}
+  lsSet('rinkside-social-mig-list40', '1');
+})();
 const sideX = s => s === 'home' ? 'h' : 'a';
 const teamKey = s => { const x = sideX(s); return $(x + 'Sel').value || 'n:' + $(x + 'Name').value.trim().toLowerCase(); };
 function seedText(key){ const o = SEED[key] || (key === 'n:wev' ? SEED.t0 : null); return o ? Object.keys(o).sort((a, b) => a - b).map(n => '#' + n + ' ' + o[n]).join('\n') : ''; }
@@ -1187,6 +1207,9 @@ $('save').onclick = async () => {
 /* ---------- „Was ist neu“: erscheint einmal nach jeder Neuerung ----------
    Neue Einträge OBEN anfügen, id = Datum (JJJJ-MM-TT, bei mehreren am Tag -2 usw. anhängen). */
 const NEWS = [
+  { id:'2026-12-18', date:'18.12.2026', items:[
+    '<b>Kader WEV (ÖEL):</b> Sebastian List hat jetzt die Rückennummer <b>40</b> (bisher 63). Das ist auch in einem schon gespeicherten Kader und im Lineup automatisch angepasst.'
+  ]},
   { id:'2026-12-16-2', date:'16.12.2026', items:[
     '<b>Jetzt auch für Silvester und Neujahr:</b> Im „Festtagslook“ bei „Anlass“ auf „Silvester und Neujahr“ stellen. Dann gibt es Feuerwerk hinter der Schrift, Goldkonfetti, einen Gruß beim Endstand wie „Prosit 2027!“ und passende Textvorlagen.'
   ]},
