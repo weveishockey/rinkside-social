@@ -490,7 +490,22 @@ function lineupRows(){
 function loadKader(){ $('kaderText').value = rosterText(teamKey($('kSide').value)); }
 $('kSide').onchange = loadKader;
 $('settings').ontoggle = () => { if ($('settings').open) loadKader(); };
-$('kSave').onclick = () => { lsSet('rinkside-social-kader:' + teamKey($('kSide').value), $('kaderText').value); refreshTeams(); say(`Kader gespeichert (${parseRoster($('kaderText').value).length} Spieler).`); };
+// Hat ein Spieler eine neue Nummer bekommen (gleicher Name), zieht das Lineup automatisch mit
+function lineupFollow(key, oldTxt, newTxt){
+  const nm = p => (p.first + ' ' + p.last).trim().toLowerCase(), a = parseRoster(oldTxt), b = parseRoster(newTxt), map = {};
+  a.forEach(p => { const n = nm(p); if (a.filter(q => nm(q) === n).length !== 1) return;
+    const hit = b.filter(q => nm(q) === n); if (hit.length === 1 && hit[0].no !== p.no) map[p.no] = hit[0].no; });
+  if (!Object.keys(map).length) return 0;
+  let st = null; try { const j = lsGet('rinkside-social-lineup:' + key); st = j ? JSON.parse(j) : LINEUP_SEED[key]; } catch (e) {}
+  if (!st) return 0;
+  let n = 0; const o = {};
+  Object.keys(st).forEach(x => { if (map[st[x]]) { o[x] = map[st[x]]; n++; } else o[x] = st[x]; });
+  if (n) lsSet('rinkside-social-lineup:' + key, JSON.stringify(o));
+  return n;
+}
+$('kSave').onclick = () => { const key = teamKey($('kSide').value), moved = lineupFollow(key, rosterText(key), $('kaderText').value);
+  lsSet('rinkside-social-kader:' + key, $('kaderText').value); refreshTeams();
+  say(`Kader gespeichert (${parseRoster($('kaderText').value).length} Spieler).` + (moved ? ` Neue Nummer${moved > 1 ? 'n' : ''} auch im Lineup übernommen.` : '')); };
 $('kReset').onclick = () => { const t = seedText(teamKey($('kSide').value)); $('kaderText').value = t; say(t ? 'Liste aus Rinkside geladen. Zum Übernehmen „Kader speichern“ tippen.' : 'Für dieses Team gibt es in Rinkside keine Liste.'); };
 function refreshTeams(){ fillPlayers(); buildLineupGrid(); }
 ['hSel', 'aSel'].forEach(id => $(id).addEventListener('change', refreshTeams));
@@ -1207,6 +1222,9 @@ $('save').onclick = async () => {
 /* ---------- „Was ist neu“: erscheint einmal nach jeder Neuerung ----------
    Neue Einträge OBEN anfügen, id = Datum (JJJJ-MM-TT, bei mehreren am Tag -2 usw. anhängen). */
 const NEWS = [
+  { id:'2026-12-18-2', date:'18.12.2026', items:[
+    '<b>Rückennummer ändern:</b> Unter „Einstellungen: Kader bearbeiten“ einfach die Zahl vor dem Namen überschreiben und „Kader speichern“ tippen. Das Lineup übernimmt die neue Nummer jetzt automatisch, ihr müsst den Spieler dort nicht neu auswählen.'
+  ]},
   { id:'2026-12-18', date:'18.12.2026', items:[
     '<b>Kader WEV (ÖEL):</b> Sebastian List hat jetzt die Rückennummer <b>40</b> (bisher 63). Das ist auch in einem schon gespeicherten Kader und im Lineup automatisch angepasst.'
   ]},
