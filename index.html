@@ -568,7 +568,25 @@ function setFont(px, fam = HEAD, w = 900, it = true, ls = 0){ ctx.font = `${it ?
 function fit(text, maxW, px, fam, w, it, ls = 0){ setFont(px, fam, w, it, ls); while (px > 18 && ctx.measureText(text).width > maxW) { px -= 4; setFont(px, fam, w, it, ls); } return px; }
 function initials(s){ return s.replace(/[^\p{L}\s]/gu, '').split(/\s+/).filter(Boolean).map(x => x[0]).join('').slice(0, 3).toUpperCase() || '?'; }
 
+/* ---------- Schutzzone der Logos (Wunsch Social-Media-Team 19.12.) ----------
+   Um jedes Logo liegt ein gedachtes Quadrat (Logogröße + freier Rand auf allen Seiten).
+   In diesem Quadrat darf nichts anderes liegen: keine Schrift, kein X, kein Rahmen, keine Lichterkette, kein Schnee.
+   LOGO_SCHUTZ = Breite des freien Randes als Anteil der Logogröße (0.25 = ein Viertel). Nur hier ändern. */
+const LOGO_SCHUTZ = 0.25;
+let ZONES = [], PREV_ZONES = []; // Schutzzonen im aktuellen Bild (werden bei jedem Bild neu gesammelt)
+const SHOW_ZONES = /[?&#]schutzzone\b/.test(location.search + location.hash); // zum Prüfen: …/rinkside-social/?schutzzone
+function addZone(cx, cy, size){
+  const m = ctx.getTransform(), z = size / 2 * (1 + 2 * LOGO_SCHUTZ);
+  const pts = [[-z, -z], [z, -z], [z, z], [-z, z]].map(([x, y]) => [m.a * (cx + x) + m.c * (cy + y) + m.e, m.b * (cx + x) + m.d * (cy + y) + m.f]);
+  const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), x0 = Math.min(...xs), y0 = Math.min(...ys);
+  if (Math.max(...xs) - x0 > 1) ZONES.push({ x:x0, y:y0, w:Math.max(...xs) - x0, h:Math.max(...ys) - y0, a:ctx.globalAlpha });
+}
+// Alles, was danach gezeichnet wird, spart die Schutzzonen aus
+function clipZones(){ if (!ZONES.length) return; ctx.beginPath(); ctx.rect(0, 0, W, H); ZONES.forEach(z => ctx.rect(z.x, z.y, z.w, z.h)); ctx.clip('evenodd'); }
+function showZones(){ if (!SHOW_ZONES || recStart != null) return; // nur in der Vorschau, nie im Video ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.shadowColor = 'transparent'; ctx.setLineDash([14, 10]); ctx.lineWidth = 4;
+  ZONES.forEach(z => { if (z.a < .5) return; ctx.strokeStyle = '#00e5ff'; ctx.strokeRect(z.x, z.y, z.w, z.h); }); ctx.restore(); }
 function drawLogo(team, cx, cy, size){
+  addZone(cx, cy, size);
   if (team.logo && team.logo.complete && team.logo.naturalWidth) {
     const im = team.logo, r = Math.min(size / im.width, size / im.height);
     ctx.drawImage(im, cx - im.width * r / 2, cy - im.height * r / 2, im.width * r, im.height * r); return;
@@ -633,7 +651,8 @@ function matchup(d, t){
   const a = eOut(prog(t, .15, .6));
   ctx.save(); ctx.globalAlpha = a; ctx.translate((1 - a) * -80, 0);
   panel(64, 180, 380, 190, .78);
-  glow(); drawLogo(d.home, 150, 275, 130); cross(254, 275, 92, prog(t, .4, .9)); drawLogo(d.away, 358, 275, 130);
+  const L = 130, z = L * LOGO_SCHUTZ, cs = 64, x1 = 64 + z + L / 2, gap = 2 * z + cs * 1.15, x2 = x1 + L + gap; // X liegt zwischen den beiden Schutzzonen
+  glow(); drawLogo(d.home, x1, 275, L); cross((x1 + x2) / 2, 275, cs, prog(t, .4, .9)); drawLogo(d.away, x2, 275, L);
   ctx.restore();
 }
 function headline(text, t, y = 640, size = 210){
@@ -729,21 +748,20 @@ function drawGoalInner(t){
   headline(OPP ? 'TOR' : 'TOR!', t, 700, OPP ? 240 : 300);
   const a = eOut(prog(t, .7, 1.2));
   ctx.save(); ctx.translate((1 - a) * (d.side === 'away' ? W : -W), 0);
-  panel(110, 780, 860, 720);
-  glow(); drawLogo(team, W/2, 900, 170);
+  glow(); // kein Logo mehr zwischen TOR und Spielername (Wunsch Social-Media-Team 19.12.), das Logo steht oben
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = Y;
   const who = (d.no ? '#' + d.no + '  ' : '') + (d.pname || team.name).toUpperCase();
-  fit(who, 780, 120, COND, 700, false, 4); ctx.fillText(who, W/2, 1110);
+  fit(who, 780, 120, COND, 700, false, 4); ctx.fillText(who, W/2, 960);
   if (d.as.length) {
     ctx.globalAlpha = prog(t, 1.5, 1.9);
-    setFont(34, COND, 600, false, 6); ctx.fillStyle = '#fff'; ctx.fillText(d.as.length > 1 ? 'ASSISTS' : 'ASSIST', W/2, 1180);
-    ctx.fillStyle = Y; const s = d.as.join(',  ').toUpperCase(); fit(s, 780, 54, COND, 600, false, 2); ctx.fillText(s, W/2, 1245);
+    setFont(34, COND, 600, false, 6); ctx.fillStyle = '#fff'; ctx.fillText(d.as.length > 1 ? 'ASSISTS' : 'ASSIST', W/2, 1030);
+    ctx.fillStyle = Y; const s = d.as.join(',  ').toUpperCase(); fit(s, 780, 54, COND, 600, false, 2); ctx.fillText(s, W/2, 1095);
     ctx.globalAlpha = 1;
   }
-  scoreLine(d, 1385, t, 1.9, OPP ? null : { side:d.side, at:2.6 });
+  scoreLine(d, 1235, t, 1.9, OPP ? null : { side:d.side, at:2.6 });
   ctx.restore();
   ctx.save(); ctx.globalAlpha = prog(t, 2.2, 2.6); setFont(40, COND, 700, false, 5); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; glow(1.3);
-  ctx.fillText([d.period === 'ENDSTAND' ? '' : d.period, d.clock].filter(Boolean).join('  ·  '), W/2, 1570); ctx.restore();
+  ctx.fillText([d.period === 'ENDSTAND' ? '' : d.period, d.clock].filter(Boolean).join('  ·  '), W/2, 1420); ctx.restore();
   handle(t); if (!OPP) flash(t); fadeOut(t, dur);
 }
 
@@ -760,7 +778,7 @@ function drawPenInner(t){
   ctx.save(); ctx.translate(W/2, jy + jh/2); ctx.scale(p, p); ctx.translate(-W/2, -(jy + jh/2));
   panel(jx, jy, jw, jh, .8);
   ctx.save(); ctx.beginPath(); ctx.rect(jx, jy, jw, jh); ctx.clip();
-  drawLogo(team, W/2, jy + jh/2, 330);
+  drawLogo(team, W/2, jy + jh/2, Math.min(330, (jh - 12) / (1 + 2 * LOGO_SCHUTZ))); // Rahmen bleibt außerhalb der Schutzzone
   const b = eBounce(prog(t, .9, 1.7)); ctx.translate(0, (1 - b) * -jh);
   for (let i = 0; i < 7; i++) {
     const bx = jx + 40 + i * ((jw - 80) / 6) - 13, g = ctx.createLinearGradient(bx, 0, bx + 26, 0);
@@ -797,10 +815,10 @@ function drawScore(t){
   if (d.scorers) {
     const b = eOut(prog(t, 2.3, 2.8)), team = d[d.scSide];
     ctx.save(); ctx.globalAlpha = b; ctx.translate((1 - b) * -200, 0);
-    drawLogo(team, 110, 1680, 100);
+    const sz = 100, sx = 64 + sz * LOGO_SCHUTZ + sz / 2; drawLogo(team, sx, 1680, sz);
     const s = d.scorers.toUpperCase(); fit(s, 780, 46, HEAD, 700, false, 0);
     const w = Math.min(840, ctx.measureText(s).width + 70);
-    ctx.fillStyle = '#fff'; glow(1.3); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(s, 210, 1681);
+    ctx.fillStyle = '#fff'; glow(1.3); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(s, sx + sz / 2 + sz * LOGO_SCHUTZ + 8, 1681);
     ctx.restore();
   }
   fadeOut(t, dur);
@@ -1052,9 +1070,13 @@ function confetti(t){
   });
   ctx.restore();
 }
-function xmasBg(){ const fr = $('xFrame').value; if ($('xTheme').value === 'ny' && (fr === 'fw' || fr === 'fwconf')) fireworks(); }
+function xmasBg(){ const fr = $('xFrame').value; if ($('xTheme').value === 'ny' && (fr === 'fw' || fr === 'fwconf')) {
+  const cur = ZONES; ZONES = PREV_ZONES; ctx.save(); clipZones(); try { fireworks(); } finally { ctx.restore(); ZONES = cur; } } } // Feuerwerk liegt hinten: Zonen vom letzten Bild
 function xmas(){
   const fr = $('xFrame').value;
+  ctx.save(); clipZones(); try { xmasDeco(fr); } finally { ctx.restore(); } showZones();
+}
+function xmasDeco(fr){
   if (fr === 'confetti' || fr === 'fwconf') confetti(BT);
   if ($('xSnow').checked) snow(BT);
   if (fr === 'fir' || fr === 'both') fir(BT);
@@ -1078,6 +1100,7 @@ function frame(now){
   const t = recStart != null ? Math.min((now - recStart) / 1000, dur) : ((now - t0) / 1000) % (dur + .6);
   if (recStart == null && vidOn && t < lastT) { try { vid.currentTime = +$('vStart').value || 0; vid.play().catch(() => {}); } catch (e) {} }
   lastT = t;
+  PREV_ZONES = ZONES; ZONES = [];
   try { BT = Math.min(t, dur); if (BT < DL) { background(); handle(BT - DL + 1); fadeOut(); } else DRAW[kind](BT - DL); } catch (e) { console.error(e); }
   if (recStart != null) $('prog').style.width = (t / dur * 100) + '%';
   requestAnimationFrame(frame);
@@ -1222,6 +1245,10 @@ $('save').onclick = async () => {
 /* ---------- „Was ist neu“: erscheint einmal nach jeder Neuerung ----------
    Neue Einträge OBEN anfügen, id = Datum (JJJJ-MM-TT, bei mehreren am Tag -2 usw. anhängen). */
 const NEWS = [
+  { id:'2026-12-19', date:'19.12.2026', items:[
+    '<b>Schutzzone für Logos:</b> Rund um jedes Logo bleibt jetzt ein freier Rand (ein Viertel der Logogröße). Schrift, das gelbe X, der Gitter-Rahmen und die Festtagsdeko (Lichterkette, Tannenzweige, Schnee, Konfetti, Feuerwerk) ragen nicht mehr hinein. Die Logos oben stehen dafür etwas weiter auseinander.',
+    '<b>Tor:</b> Das Logo zwischen „TOR!“ und Spielername ist weg. Das Vereinslogo steht weiterhin oben bei der Paarung. Name, Assists und Spielstand rücken dafür etwas nach oben.'
+  ]},
   { id:'2026-12-18-2', date:'18.12.2026', items:[
     '<b>Rückennummer ändern:</b> Unter „Einstellungen: Kader bearbeiten“ einfach die Zahl vor dem Namen überschreiben und „Kader speichern“ tippen. Das Lineup übernimmt die neue Nummer jetzt automatisch, ihr müsst den Spieler dort nicht neu auswählen.'
   ]},
