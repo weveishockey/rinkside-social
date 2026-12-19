@@ -268,7 +268,7 @@ label.chk input{width:auto}
 
 <script>
 const $ = id => document.getElementById(id);
-const cv = $('cv'), ctx = cv.getContext('2d');
+const cv = $('cv'); let ctx = cv.getContext('2d'); // ctx wird für die Festtagsdeko kurz auf eine eigene Ebene umgestellt
 const W = 1080, H = 1920, YELLOW = '#ffd100'; let Y = YELLOW; // Y = Akzentfarbe, bei Gegner-Toren die Vereinsfarbe
 const HEAD = '"Archivo","Arial Black",Impact,sans-serif';
 const COND = '"Oswald","Arial Narrow",Impact,sans-serif';
@@ -582,7 +582,22 @@ function addZone(cx, cy, size){
   if (Math.max(...xs) - x0 > 1) ZONES.push({ x:x0, y:y0, w:Math.max(...xs) - x0, h:Math.max(...ys) - y0, a:ctx.globalAlpha });
 }
 // Alles, was danach gezeichnet wird, spart die Schutzzonen aus
-function clipZones(){ if (!ZONES.length) return; ctx.beginPath(); ctx.rect(0, 0, W, H); ZONES.forEach(z => ctx.rect(z.x, z.y, z.w, z.h)); ctx.clip('evenodd'); }
+// Deko auf eigener Ebene zeichnen, Schutzzonen darin weich ausblenden (keine harte Kante), dann aufs Bild legen
+const ZONE_FADE = 28; // Breite des weichen Übergangs in Pixel
+let DECO = null;
+function decoOutsideZones(zones, draw, mode = 'source-over'){
+  if (!zones.length) { draw(); return; }
+  if (!DECO) { DECO = document.createElement('canvas'); DECO.width = W; DECO.height = H; }
+  const d = DECO.getContext('2d'), main = ctx;
+  d.setTransform(1, 0, 0, 1, 0, 0); d.globalAlpha = 1; d.globalCompositeOperation = 'source-over'; d.clearRect(0, 0, W, H);
+  ctx = d; try { d.save(); draw(); d.restore(); } finally { ctx = main; }
+  d.save(); d.globalCompositeOperation = 'destination-out'; d.fillStyle = '#000';
+  // weiche Kante über den Schatten (funktioniert auch in Safari): Rechteck weit links, nur sein unscharfer Schatten trifft die Zone
+  d.shadowColor = '#000'; d.shadowBlur = ZONE_FADE; d.shadowOffsetX = 20000; d.shadowOffsetY = 0;
+  zones.forEach(z => { const e = ZONE_FADE * .6; d.fillRect(z.x - e - 20000, z.y - e, z.w + 2 * e, z.h + 2 * e); });
+  d.restore();
+  main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.globalAlpha = 1; main.shadowColor = 'transparent'; main.globalCompositeOperation = mode; main.drawImage(DECO, 0, 0); main.restore();
+}
 function showZones(){ if (!SHOW_ZONES || recStart != null) return; // nur in der Vorschau, nie im Video ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.shadowColor = 'transparent'; ctx.setLineDash([14, 10]); ctx.lineWidth = 4;
   ZONES.forEach(z => { if (z.a < .5) return; ctx.strokeStyle = '#00e5ff'; ctx.strokeRect(z.x, z.y, z.w, z.h); }); ctx.restore(); }
 function drawLogo(team, cx, cy, size){
@@ -1071,10 +1086,10 @@ function confetti(t){
   ctx.restore();
 }
 function xmasBg(){ const fr = $('xFrame').value; if ($('xTheme').value === 'ny' && (fr === 'fw' || fr === 'fwconf')) {
-  const cur = ZONES; ZONES = PREV_ZONES; ctx.save(); clipZones(); try { fireworks(); } finally { ctx.restore(); ZONES = cur; } } } // Feuerwerk liegt hinten: Zonen vom letzten Bild
+  decoOutsideZones(PREV_ZONES, fireworks, 'lighter'); } } // Feuerwerk liegt hinten: Zonen vom letzten Bild
 function xmas(){
   const fr = $('xFrame').value;
-  ctx.save(); clipZones(); try { xmasDeco(fr); } finally { ctx.restore(); } showZones();
+  decoOutsideZones(ZONES, () => xmasDeco(fr)); showZones();
 }
 function xmasDeco(fr){
   if (fr === 'confetti' || fr === 'fwconf') confetti(BT);
